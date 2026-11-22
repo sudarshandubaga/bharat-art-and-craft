@@ -461,9 +461,22 @@
             const dropzone = wrapper.find('.dropzone-container');
             const previewCard = wrapper.find('.dropzone-preview-card');
             const base64Input = wrapper.find('.dropzone-base64-input');
+            const fileInput = wrapper.find('.dropzone-file-input')[0];
 
-            if (currentImageSrc && currentImageSrc.startsWith('data:')) {
-                base64Input.val(currentImageSrc);
+            // Assign original file to native file input via DataTransfer
+            if (fileInput && currentFile && window.DataTransfer) {
+                try {
+                    const dt = new DataTransfer();
+                    dt.items.add(currentFile);
+                    fileInput.files = dt.files;
+                } catch (e) {
+                    console.warn('DataTransfer assignment not supported on skip crop', e);
+                }
+            }
+
+            // Always clear base64 input when file is available in native file input
+            if (base64Input.length) {
+                base64Input.val('');
             }
 
             const fileName = (currentFile && currentFile.name) ? currentFile.name : 'original-image.jpg';
@@ -523,17 +536,41 @@
             // Case A: Gallery Staged Item Crop
             const targetGalleryCard = (activeGalleryCard && activeGalleryCard.length) ? activeGalleryCard : (window.__activeGalleryCard ? $(window.__activeGalleryCard) : null);
             if (targetGalleryCard && targetGalleryCard.length) {
-                targetGalleryCard.find('.gallery-item-thumb').attr('src', croppedBase64);
-                targetGalleryCard.find('.gallery-item-input').val(croppedBase64);
-                targetGalleryCard.find('.gallery-item-dims').text(canvasW + ' × ' + canvasH + ' px');
+                const cardId = targetGalleryCard.attr('id');
+                const origItem = stagedGalleryMap.get(cardId);
+                const origName = (origItem && origItem.file && origItem.file.name) ? origItem.file.name : ((currentFile && currentFile.name) ? currentFile.name : 'gallery-image.webp');
+                const newName = origName.replace(/\.[^/.]+$/, "") + ".webp";
 
-                const approxKb = (Math.round((croppedBase64.length * 3 / 4) / 1024));
-                targetGalleryCard.find('.gallery-item-size').text(approxKb + ' KB');
+                const blob = dataURLtoBlob(croppedBase64);
+                if (blob) {
+                    const croppedFile = new File([blob], newName, {
+                        type: blob.type || 'image/webp',
+                        lastModified: Date.now()
+                    });
 
-                targetGalleryCard.find('.gallery-item-status')
-                    .html('<i class="bi bi-check2-circle me-1"></i> Cropped & WebP Ready')
-                    .removeClass('bg-light text-secondary')
-                    .addClass('bg-success-subtle text-success border border-success-subtle');
+                    if (origItem && origItem.objectUrl) {
+                        try { URL.revokeObjectURL(origItem.objectUrl); } catch (e) {}
+                    }
+                    const newObjUrl = URL.createObjectURL(croppedFile);
+
+                    stagedGalleryMap.set(cardId, {
+                        id: cardId,
+                        file: croppedFile,
+                        objectUrl: newObjUrl
+                    });
+
+                    targetGalleryCard.find('.gallery-item-thumb').attr('src', newObjUrl);
+                    targetGalleryCard.find('.gallery-item-name').text(newName).attr('title', newName);
+                    targetGalleryCard.find('.gallery-item-dims').text(canvasW + ' × ' + canvasH + ' px');
+                    targetGalleryCard.find('.gallery-item-size').text((blob.size / 1024).toFixed(1) + ' KB');
+
+                    targetGalleryCard.find('.gallery-item-status')
+                        .html('<i class="bi bi-check2-circle me-1"></i> Cropped & WebP Ready')
+                        .removeClass('bg-light text-secondary')
+                        .addClass('bg-success-subtle text-success border border-success-subtle');
+
+                    syncGalleryFileInput();
+                }
 
                 activeGalleryCard = null;
                 window.__activeGalleryCard = null;
@@ -576,6 +613,7 @@
             const origName = (currentFile && currentFile.name) ? currentFile.name : 'cropped-image.jpg';
             const fileName = origName.replace(/\.[^/.]+$/, "") + ".jpg";
 
+            let fileAssigned = false;
             if (blob) {
                 const croppedFile = new File([blob], fileName, {
                     type: blob.type || 'image/jpeg',
@@ -588,15 +626,20 @@
                         const dt = new DataTransfer();
                         dt.items.add(croppedFile);
                         fileInput.files = dt.files;
+                        fileAssigned = true;
                     } catch (e) {
                         console.warn('DataTransfer assignment not supported, relying on base64 fallback', e);
                     }
                 }
             }
 
-            // Assign to base64 fallback input
+            // Clear base64 fallback input when file was successfully assigned to native file input
             if (base64Input.length) {
-                base64Input.val(croppedBase64);
+                if (fileAssigned) {
+                    base64Input.val('');
+                } else {
+                    base64Input.val(croppedBase64);
+                }
             }
 
             // Update Preview UI
@@ -640,6 +683,146 @@
         activeInputId = null;
         currentFile = { name: filename || 'gallery-image.jpg' };
         openCropModal(imageSrc, filename || 'gallery-image.jpg');
+    }
+
+    /**
+     * Map to hold staged gallery files: cardId => { id: string, file: File, objectUrl: string }
+     */
+    const stagedGalleryMap = new Map();
+
+    /**
+     * Synchronize all staged gallery files to the hidden native file input (multipart upload)
+     */
+    function syncGalleryFileInput() {
+        const syncInput = document.getElementById('galleryFilesSync');
+        if (!syncInput) return;
+        if (window.DataTransfer) {
+            try {
+                const dt = new DataTransfer();
+                stagedGalleryMap.forEach(function (item) {
+                    if (item && item.file) {
+                        dt.items.add(item.file);
+                    }
+                });
+                syncInput.files = dt.files;
+            } catch (e) {
+                console.warn('syncGalleryFileInput failed:', e);
+            }
+        }
+    }
+
+    /**
+     * Auto-optimize large files client-side before staging (downscale to max 1600px)
+     */
+    function optimizeFileForStaging(file, callback) {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+            callback(file);
+            return;
+        }
+
+        // If file is > 1.5MB, downscale client-side to keep uploads lean and prevent ModSecurity/payload timeouts
+        if (file.size > 1.5 * 1024 * 1024) {
+            const img = new Image();
+            const objectUrl = URL.createObjectURL(file);
+            img.onload = function () {
+                URL.revokeObjectURL(objectUrl);
+                const maxDim = 1600;
+                let w = img.naturalWidth;
+                let h = img.naturalHeight;
+                if (w > maxDim || h > maxDim) {
+                    if (w > h) {
+                        h = Math.round((h * maxDim) / w);
+                        w = maxDim;
+                    } else {
+                        w = Math.round((w * maxDim) / h);
+                        h = maxDim;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+
+                canvas.toBlob(function (blob) {
+                    if (blob && blob.size < file.size) {
+                        const newName = file.name.replace(/\.[^/.]+$/, "") + ".webp";
+                        const optimizedFile = new File([blob], newName, {
+                            type: blob.type || 'image/webp',
+                            lastModified: Date.now()
+                        });
+                        callback(optimizedFile);
+                    } else {
+                        callback(file);
+                    }
+                }, 'image/webp', 0.85);
+            };
+            img.onerror = function () {
+                URL.revokeObjectURL(objectUrl);
+                callback(file);
+            };
+            img.src = objectUrl;
+        } else {
+            callback(file);
+        }
+    }
+
+    function addGalleryFileToStage(file) {
+        stagedUid++;
+        const cardId = 'staged-card-' + stagedUid;
+        const objectUrl = URL.createObjectURL(file);
+        const sizeKb = (file.size / 1024).toFixed(1) + ' KB';
+
+        stagedGalleryMap.set(cardId, {
+            id: cardId,
+            file: file,
+            objectUrl: objectUrl
+        });
+
+        const cardHtml = `
+            <div class="col-12 gallery-staged-card" id="${cardId}">
+                <div class="card border p-2 shadow-sm bg-white">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="position-relative flex-shrink-0" style="width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: #f8fafc; border: 1px solid #e2e8f0;">
+                            <img src="${objectUrl}" alt="${file.name}" class="gallery-item-thumb w-100 h-100" style="object-fit: cover;">
+                        </div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="fw-bold text-dark text-truncate small gallery-item-name" title="${file.name}">${file.name}</span>
+                                <button type="button" class="btn btn-link text-danger p-0 border-0 btn-remove-staged" data-target="#${cardId}" title="Remove this photo">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                                <span class="badge bg-light text-secondary border gallery-item-status" style="font-size: 0.7rem;">
+                                    <i class="bi bi-clock me-1"></i> Ready
+                                </span>
+                                <span class="text-muted small gallery-item-dims" style="font-size: 0.75rem;">Detecting...</span>
+                                <span class="text-muted small gallery-item-size" style="font-size: 0.75rem;">${sizeKb}</span>
+                            </div>
+                            <div>
+                                <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 btn-crop-gallery-item" data-target="#${cardId}" style="font-size: 0.75rem;">
+                                    <i class="bi bi-crop me-1"></i> Crop & Resize (WebP)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        $('#galleryStagedGrid').append(cardHtml);
+        updateStagedCount();
+        syncGalleryFileInput();
+
+        // Calculate dimensions asynchronously
+        const tempImg = new Image();
+        tempImg.onload = function () {
+            $('#' + cardId).find('.gallery-item-dims').text(tempImg.naturalWidth + ' × ' + tempImg.naturalHeight + ' px');
+        };
+        tempImg.src = objectUrl;
+
+        return cardId;
     }
 
     /**
@@ -687,8 +870,10 @@
             const card = $(targetSelector);
             if (!card.length) return;
 
-            const currentVal = card.find('.gallery-item-input').val() || card.find('.gallery-item-thumb').attr('src');
-            const filename = card.find('.gallery-item-name').text().trim() || 'gallery-image.jpg';
+            const cardId = card.attr('id');
+            const item = stagedGalleryMap.get(cardId);
+            const currentVal = item ? item.objectUrl : card.find('.gallery-item-thumb').attr('src');
+            const filename = (item && item.file) ? item.file.name : (card.find('.gallery-item-name').text().trim() || 'gallery-image.jpg');
             openCropModalForGallery(card, currentVal, filename);
         });
 
@@ -697,17 +882,48 @@
             e.preventDefault();
             e.stopPropagation();
             const targetSelector = $(this).data('target');
-            $(targetSelector).fadeOut(150, function () {
+            const card = $(targetSelector);
+            const cardId = card.attr('id');
+            if (cardId && stagedGalleryMap.has(cardId)) {
+                const item = stagedGalleryMap.get(cardId);
+                if (item && item.objectUrl) {
+                    try { URL.revokeObjectURL(item.objectUrl); } catch (err) {}
+                }
+                stagedGalleryMap.delete(cardId);
+            }
+            card.fadeOut(150, function () {
                 $(this).remove();
                 updateStagedCount();
+                syncGalleryFileInput();
             });
         });
 
         // Clear all staged gallery items
         $(document).on('click', '#btnClearAllStaged', function (e) {
             e.preventDefault();
+            stagedGalleryMap.forEach(function (item) {
+                if (item && item.objectUrl) {
+                    try { URL.revokeObjectURL(item.objectUrl); } catch (err) {}
+                }
+            });
+            stagedGalleryMap.clear();
             $('#galleryStagedGrid').empty();
             updateStagedCount();
+            syncGalleryFileInput();
+        });
+
+        // Global form submit sanitization: clear base64 when native binary files are uploaded
+        $(document).on('submit', 'form', function () {
+            $(this).find('.dropzone-wrapper').each(function () {
+                const fileInput = $(this).find('.dropzone-file-input')[0];
+                const base64Input = $(this).find('.dropzone-base64-input');
+                if (fileInput && fileInput.files && fileInput.files.length > 0) {
+                    base64Input.val('');
+                }
+            });
+            // Remove any legacy gallery base64 inputs
+            $(this).find('input[name="gallery_images_base64[]"]').remove();
+            syncGalleryFileInput();
         });
     }
 
@@ -737,62 +953,20 @@
 
         let processed = 0;
         const total = validFiles.length;
+        let lastCardId = null;
 
         validFiles.forEach(function (file) {
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                const dataUrl = e.target.result;
-                stagedUid++;
-                const cardId = 'staged-card-' + stagedUid;
-                const sizeKb = (file.size / 1024).toFixed(1) + ' KB';
-
-                const cardHtml = `
-                    <div class="col-12 gallery-staged-card" id="${cardId}">
-                        <input type="hidden" name="gallery_images_base64[]" class="gallery-item-input" value="${dataUrl}">
-                        <div class="card border p-2 shadow-sm bg-white">
-                            <div class="d-flex align-items-center gap-3">
-                                <div class="position-relative flex-shrink-0" style="width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: #f8fafc; border: 1px solid #e2e8f0;">
-                                    <img src="${dataUrl}" alt="${file.name}" class="gallery-item-thumb w-100 h-100" style="object-fit: cover;">
-                                </div>
-                                <div class="flex-grow-1 min-w-0">
-                                    <div class="d-flex align-items-center justify-content-between mb-1">
-                                        <span class="fw-bold text-dark text-truncate small gallery-item-name" title="${file.name}">${file.name}</span>
-                                        <button type="button" class="btn btn-link text-danger p-0 border-0 btn-remove-staged" data-target="#${cardId}" title="Remove this photo">
-                                            <i class="bi bi-trash3"></i>
-                                        </button>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
-                                        <span class="badge bg-light text-secondary border gallery-item-status" style="font-size: 0.7rem;">
-                                            <i class="bi bi-clock me-1"></i> Original
-                                        </span>
-                                        <span class="text-muted small gallery-item-dims" style="font-size: 0.75rem;">Detecting...</span>
-                                        <span class="text-muted small gallery-item-size" style="font-size: 0.75rem;">${sizeKb}</span>
-                                    </div>
-                                    <div>
-                                        <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 btn-crop-gallery-item" data-target="#${cardId}" style="font-size: 0.75rem;">
-                                            <i class="bi bi-crop me-1"></i> Crop & Resize (WebP)
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                `;
-                $('#galleryStagedGrid').append(cardHtml);
-                updateStagedCount();
-
-                // Compute dimensions asynchronously
-                const tempImg = new Image();
-                tempImg.onload = function () {
-                    $('#' + cardId).find('.gallery-item-dims').text(tempImg.naturalWidth + ' × ' + tempImg.naturalHeight + ' px');
-                };
-                tempImg.src = dataUrl;
-
+            optimizeFileForStaging(file, function (readyFile) {
+                lastCardId = addGalleryFileToStage(readyFile);
                 processed++;
+
                 if (processed === total) {
                     // If single image dropped/selected, open crop modal right away
-                    if (total === 1) {
-                        openCropModalForGallery($('#' + cardId), dataUrl, file.name);
+                    if (total === 1 && lastCardId) {
+                        const item = stagedGalleryMap.get(lastCardId);
+                        if (item) {
+                            openCropModalForGallery($('#' + lastCardId), item.objectUrl, item.file.name);
+                        }
                     } else if (typeof Swal !== 'undefined') {
                         const Toast = Swal.mixin({
                             toast: true,
@@ -807,8 +981,7 @@
                         });
                     }
                 }
-            };
-            reader.readAsDataURL(file);
+            });
         });
     }
 
