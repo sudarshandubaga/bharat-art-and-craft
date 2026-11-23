@@ -60,10 +60,24 @@
                 selector: '.myEditor',
                 branding: false,
                 menubar: false,
-                plugins: 'lists link code',
+                plugins: 'lists link code paste',
                 toolbar: 'bold italic underline strikethrough | h1 h2 h3 | alignleft aligncenter alignright alignjustify | numlist bullist | link | code',
                 skin: 'oxide',
-                content_css: 'default'
+                content_css: 'default',
+                paste_data_images: false,
+                paste_as_text: false,
+                invalid_elements: 'script,iframe,object,embed,applet',
+                paste_preprocess: function(plugin, args) {
+                    // Strip any base64 image data URLs from pasted HTML to prevent ModSecurity 406
+                    if (args.content) {
+                        args.content = args.content.replace(/<img[^>]+src=["']data:image\/[^"']+["'][^>]*>/gi, '');
+                    }
+                },
+                setup: function (editor) {
+                    editor.on('change', function () {
+                        editor.save();
+                    });
+                }
             });
         }
     </script>

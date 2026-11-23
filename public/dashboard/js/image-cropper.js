@@ -912,17 +912,17 @@
             syncGalleryFileInput();
         });
 
-        // Global form submit sanitization: clear base64 when native binary files are uploaded
+        // Global form submit sanitization: purge all base64 inputs to prevent ModSecurity 406/413 errors
         $(document).on('submit', 'form', function () {
-            $(this).find('.dropzone-wrapper').each(function () {
-                const fileInput = $(this).find('.dropzone-file-input')[0];
-                const base64Input = $(this).find('.dropzone-base64-input');
-                if (fileInput && fileInput.files && fileInput.files.length > 0) {
-                    base64Input.val('');
+            if (typeof tinymce !== 'undefined') {
+                try {
+                    tinymce.triggerSave();
+                } catch (e) {
+                    console.warn('TinyMCE triggerSave error:', e);
                 }
-            });
-            // Remove any legacy gallery base64 inputs
-            $(this).find('input[name="gallery_images_base64[]"]').remove();
+            }
+            // Remove any legacy gallery or dropzone base64 inputs completely before sending
+            $(this).find('.dropzone-base64-input, input[name*="base64"]').remove();
             syncGalleryFileInput();
         });
     }

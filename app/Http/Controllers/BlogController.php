@@ -41,14 +41,17 @@ class BlogController extends Controller
         $blog->title = $request->title;
         $blog->slug = $request->slug ?: Str::slug($request->title);
         $blog->excerpt = $request->excerpt;
+        $blog->description = $request->description ?: $request->excerpt;
+        $blog->meta_title = $request->meta_title;
+        $blog->meta_keywords = $request->meta_keywords;
+        $blog->meta_description = $request->meta_description;
         $blog->save();
 
-        if ($request->hasFile('image') || $request->filled('image_base64')) {
-            $imageSource = $request->hasFile('image') ? $request->file('image') : $request->input('image_base64');
+        if ($request->hasFile('image')) {
             $filename = ImageOptimizer::processAndSave(
-                $imageSource,
+                $request->file('image'),
                 public_path('images/blogs/'),
-                (string)$blog->id,
+                (string) $blog->id,
                 1200,
                 800,
                 public_path('images/blogs/thumbnail/'),
@@ -76,14 +79,17 @@ class BlogController extends Controller
         $blog->title = $request->title;
         $blog->slug = $request->slug ?: Str::slug($request->title);
         $blog->excerpt = $request->excerpt;
+        $blog->description = $request->description ?: $request->excerpt;
+        $blog->meta_title = $request->meta_title;
+        $blog->meta_keywords = $request->meta_keywords;
+        $blog->meta_description = $request->meta_description;
         $blog->save();
 
-        if ($request->hasFile('image') || $request->filled('image_base64')) {
-            $imageSource = $request->hasFile('image') ? $request->file('image') : $request->input('image_base64');
+        if ($request->hasFile('image')) {
             $filename = ImageOptimizer::processAndSave(
-                $imageSource,
+                $request->file('image'),
                 public_path('images/blogs/'),
-                (string)$blog->id,
+                (string) $blog->id,
                 1200,
                 800,
                 public_path('images/blogs/thumbnail/'),
@@ -111,8 +117,8 @@ class BlogController extends Controller
                     $blog->restore();
                     return redirect()->route('admin.blog.index')->with('success', 'Blog article restored.');
                 case 'permanent-delete':
-                    ImageOptimizer::cleanOldFiles(public_path('images/blogs/'), (string)$blog->id);
-                    ImageOptimizer::cleanOldFiles(public_path('images/blogs/thumbnail/'), (string)$blog->id);
+                    ImageOptimizer::cleanOldFiles(public_path('images/blogs/'), (string) $blog->id);
+                    ImageOptimizer::cleanOldFiles(public_path('images/blogs/thumbnail/'), (string) $blog->id);
                     $blog->forceDelete();
                     return redirect()->route('admin.blog.index')->with('success', 'Blog article permanently deleted.');
             }
@@ -129,8 +135,8 @@ class BlogController extends Controller
                 $blog = Blog::withTrashed()->find($blogId);
                 if ($blog) {
                     if ($request->action === 'permanent-delete') {
-                        ImageOptimizer::cleanOldFiles(public_path('images/blogs/'), (string)$blog->id);
-                        ImageOptimizer::cleanOldFiles(public_path('images/blogs/thumbnail/'), (string)$blog->id);
+                        ImageOptimizer::cleanOldFiles(public_path('images/blogs/'), (string) $blog->id);
+                        ImageOptimizer::cleanOldFiles(public_path('images/blogs/thumbnail/'), (string) $blog->id);
                         $blog->forceDelete();
                     } elseif ($request->action === 'restore') {
                         $blog->restore();

@@ -60,12 +60,27 @@ class ProductController extends Controller
         $product->code = $request->code;
         $product->cbm = $request->cbm;
         $product->description = $request->description;
+
+        // Dimensions: Length, Breadth, Height (in cm & in)
+        $product->length_cm = $request->length_cm;
+        $product->breadth_cm = $request->breadth_cm;
+        $product->height_cm = $request->height_cm;
+        $product->length_in = $request->length_in;
+        $product->breadth_in = $request->breadth_in;
+        $product->height_in = $request->height_in;
+        $product->dimension = $request->dimension ?: $this->buildDimensionString($request);
+
+        // Auto-compute CBM if left blank and dimensions in cm are provided
+        if (empty($product->cbm) && $request->filled(['length_cm', 'breadth_cm', 'height_cm'])) {
+            $product->cbm = (string)round(($request->length_cm * $request->breadth_cm * $request->height_cm) / 1000000, 3);
+        }
+
         $product->save();
 
-        if ($request->hasFile('image') || $request->filled('image_base64')) {
-            $imageSource = $request->hasFile('image') ? $request->file('image') : $request->input('image_base64');
+        // 1. Process Main Image Object (UploadedFile)
+        if ($request->hasFile('image')) {
             $filename = ImageOptimizer::processAndSave(
-                $imageSource,
+                $request->file('image'),
                 public_path('images/products/'),
                 (string)$product->id,
                 800,
@@ -82,47 +97,33 @@ class ProductController extends Controller
             }
         }
 
-        // Multiple gallery images (files or base64 data URLs)
-        $galleryItems = [];
+        // 2. Process Multiple Gallery Image Objects (UploadedFiles)
         if ($request->hasFile('gallery_images')) {
-            foreach ($request->file('gallery_images') as $galleryFile) {
-                if ($galleryFile && $galleryFile->isValid()) {
-                    $galleryItems[] = $galleryFile;
-                }
-            }
-        }
-        if ($request->has('gallery_images_base64') && is_array($request->input('gallery_images_base64'))) {
-            foreach ($request->input('gallery_images_base64') as $b64) {
-                if (!empty($b64) && is_string($b64)) {
-                    $galleryItems[] = $b64;
-                }
-            }
-        }
-
-        if (!empty($galleryItems)) {
             $galleryDir = public_path('images/products/gallery/');
             if (!file_exists($galleryDir)) {
                 @mkdir($galleryDir, 0755, true);
             }
-            foreach ($galleryItems as $idx => $gallerySource) {
-                $prefix = $product->id . '_' . time() . '_' . Str::random(6);
-                $filename = ImageOptimizer::processAndSave(
-                    $gallerySource,
-                    $galleryDir,
-                    $prefix,
-                    800,
-                    800,
-                    null,
-                    0,
-                    0,
-                    85
-                );
-                if ($filename) {
-                    ProductImage::create([
-                        'product_id' => $product->id,
-                        'image' => $filename,
-                        'sort_order' => $idx + 1,
-                    ]);
+            foreach ($request->file('gallery_images') as $idx => $galleryFile) {
+                if ($galleryFile && $galleryFile->isValid()) {
+                    $prefix = $product->id . '_' . time() . '_' . Str::random(6);
+                    $filename = ImageOptimizer::processAndSave(
+                        $galleryFile,
+                        $galleryDir,
+                        $prefix,
+                        800,
+                        800,
+                        null,
+                        0,
+                        0,
+                        85
+                    );
+                    if ($filename) {
+                        ProductImage::create([
+                            'product_id' => $product->id,
+                            'image' => $filename,
+                            'sort_order' => $idx + 1,
+                        ]);
+                    }
                 }
             }
         }
@@ -154,12 +155,27 @@ class ProductController extends Controller
         $product->code = $request->code;
         $product->cbm = $request->cbm;
         $product->description = $request->description;
+
+        // Dimensions: Length, Breadth, Height (in cm & in)
+        $product->length_cm = $request->length_cm;
+        $product->breadth_cm = $request->breadth_cm;
+        $product->height_cm = $request->height_cm;
+        $product->length_in = $request->length_in;
+        $product->breadth_in = $request->breadth_in;
+        $product->height_in = $request->height_in;
+        $product->dimension = $request->dimension ?: $this->buildDimensionString($request);
+
+        // Auto-compute CBM if left blank and dimensions in cm are provided
+        if (empty($product->cbm) && $request->filled(['length_cm', 'breadth_cm', 'height_cm'])) {
+            $product->cbm = (string)round(($request->length_cm * $request->breadth_cm * $request->height_cm) / 1000000, 3);
+        }
+
         $product->save();
 
-        if ($request->hasFile('image') || $request->filled('image_base64')) {
-            $imageSource = $request->hasFile('image') ? $request->file('image') : $request->input('image_base64');
+        // 1. Process Main Image Object (UploadedFile)
+        if ($request->hasFile('image')) {
             $filename = ImageOptimizer::processAndSave(
-                $imageSource,
+                $request->file('image'),
                 public_path('images/products/'),
                 (string)$product->id,
                 800,
@@ -176,53 +192,54 @@ class ProductController extends Controller
             }
         }
 
-        // Multiple gallery images (files or base64 data URLs)
-        $galleryItems = [];
+        // 2. Process Multiple Gallery Image Objects (UploadedFiles)
         if ($request->hasFile('gallery_images')) {
-            foreach ($request->file('gallery_images') as $galleryFile) {
-                if ($galleryFile && $galleryFile->isValid()) {
-                    $galleryItems[] = $galleryFile;
-                }
-            }
-        }
-        if ($request->has('gallery_images_base64') && is_array($request->input('gallery_images_base64'))) {
-            foreach ($request->input('gallery_images_base64') as $b64) {
-                if (!empty($b64) && is_string($b64)) {
-                    $galleryItems[] = $b64;
-                }
-            }
-        }
-
-        if (!empty($galleryItems)) {
             $galleryDir = public_path('images/products/gallery/');
             if (!file_exists($galleryDir)) {
                 @mkdir($galleryDir, 0755, true);
             }
             $currentMaxOrder = $product->images()->max('sort_order') ?? 0;
-            foreach ($galleryItems as $idx => $gallerySource) {
-                $prefix = $product->id . '_' . time() . '_' . Str::random(6);
-                $filename = ImageOptimizer::processAndSave(
-                    $gallerySource,
-                    $galleryDir,
-                    $prefix,
-                    800,
-                    800,
-                    null,
-                    0,
-                    0,
-                    85
-                );
-                if ($filename) {
-                    ProductImage::create([
-                        'product_id' => $product->id,
-                        'image' => $filename,
-                        'sort_order' => $currentMaxOrder + $idx + 1,
-                    ]);
+            foreach ($request->file('gallery_images') as $idx => $galleryFile) {
+                if ($galleryFile && $galleryFile->isValid()) {
+                    $prefix = $product->id . '_' . time() . '_' . Str::random(6);
+                    $filename = ImageOptimizer::processAndSave(
+                        $galleryFile,
+                        $galleryDir,
+                        $prefix,
+                        800,
+                        800,
+                        null,
+                        0,
+                        0,
+                        85
+                    );
+                    if ($filename) {
+                        ProductImage::create([
+                            'product_id' => $product->id,
+                            'image' => $filename,
+                            'sort_order' => $currentMaxOrder + $idx + 1,
+                        ]);
+                    }
                 }
             }
         }
 
         return redirect()->route('admin.product.index')->with('success', 'Product has been updated successfully.');
+    }
+
+    /**
+     * Helper to build formatted dimension string from request inputs
+     */
+    protected function buildDimensionString(Request $request): ?string
+    {
+        $parts = [];
+        if ($request->filled(['length_cm', 'breadth_cm', 'height_cm'])) {
+            $parts[] = "{$request->length_cm} × {$request->breadth_cm} × {$request->height_cm} cm";
+        }
+        if ($request->filled(['length_in', 'breadth_in', 'height_in'])) {
+            $parts[] = "({$request->length_in} × {$request->breadth_in} × {$request->height_in} in)";
+        }
+        return !empty($parts) ? implode(' ', $parts) : null;
     }
 
     public function deleteGalleryImage($id)

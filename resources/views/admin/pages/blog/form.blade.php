@@ -13,20 +13,30 @@
             <div class="card-body">
                 <div class="mb-3">
                     {{ Form::label('title', 'Blog Title', ['class' => 'form-label']) }}
-                    {{ Form::text('title', null, ['class' => 'form-control form-control-lg title', 'placeholder' => 'Enter blog article title', 'data-target' => '#slug', 'required' => 'required']) }}
+                    <span class="text-danger">*</span>
+                    {{ Form::text('title', null, ['class' => 'form-control form-control-lg title' . ($errors->has('title') ? ' is-invalid' : ''), 'placeholder' => 'Enter blog article title', 'data-target' => '#slug', 'required' => 'required']) }}
+                    @error('title')
+                        <div class="invalid-feedback fw-semibold d-block">{{ $message }}</div>
+                    @enderror
                 </div>
 
                 <div class="mb-3">
                     {{ Form::label('slug', 'URL Slug', ['class' => 'form-label']) }}
-                    <div class="input-group">
+                    <div class="input-group has-validation">
                         <span class="input-group-text bg-light text-muted small"><i class="bi bi-link-45deg"></i></span>
-                        {{ Form::text('slug', null, ['class' => 'form-control', 'id' => 'slug', 'placeholder' => 'auto-generated-slug']) }}
+                        {{ Form::text('slug', null, ['class' => 'form-control' . ($errors->has('slug') ? ' is-invalid' : ''), 'id' => 'slug', 'placeholder' => 'auto-generated-slug']) }}
                     </div>
+                    @error('slug')
+                        <div class="invalid-feedback fw-semibold d-block">{{ $message }}</div>
+                    @enderror
                 </div>
 
                 <div class="mb-0">
                     {{ Form::label('excerpt', 'Article Body / Excerpt', ['class' => 'form-label']) }}
-                    {{ Form::textarea('excerpt', null, ['class' => 'form-control myEditor', 'rows' => 12, 'placeholder' => 'Write your blog post here...']) }}
+                    {{ Form::textarea('excerpt', null, ['class' => 'form-control myEditor' . ($errors->has('excerpt') ? ' is-invalid' : ''), 'rows' => 12, 'placeholder' => 'Write your blog post here...']) }}
+                    @error('excerpt')
+                        <div class="invalid-feedback fw-semibold d-block">{{ $message }}</div>
+                    @enderror
                 </div>
             </div>
         </div>
@@ -72,6 +82,9 @@
                     'aspectRatio' => '4/3',
                     'help' => 'Landscape ratio (4:3 or 16:9) recommended. JPG, PNG or WebP.'
                 ])
+                @error('image')
+                    <div class="text-danger small mt-2 fw-semibold"><i class="bi bi-exclamation-circle me-1"></i>{{ $message }}</div>
+                @enderror
             </div>
         </div>
 

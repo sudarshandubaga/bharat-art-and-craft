@@ -13,7 +13,22 @@ class Product extends Model
 
     protected $guarded = [];
 
-    protected $appends = ['image_url', 'thumbnail_url', 'category_name'];
+    protected $appends = ['image_url', 'thumbnail_url', 'category_name', 'dimension_formatted'];
+
+    public function getDimensionFormattedAttribute()
+    {
+        if (!empty($this->dimension)) {
+            return $this->dimension;
+        }
+        $parts = [];
+        if (!empty($this->length_cm) && !empty($this->breadth_cm) && !empty($this->height_cm)) {
+            $parts[] = "{$this->length_cm} × {$this->breadth_cm} × {$this->height_cm} cm";
+        }
+        if (!empty($this->length_in) && !empty($this->breadth_in) && !empty($this->height_in)) {
+            $parts[] = "({$this->length_in} × {$this->breadth_in} × {$this->height_in} in)";
+        }
+        return !empty($parts) ? implode(' ', $parts) : 'Custom Dimension on Request';
+    }
 
     public function getCategoryNameAttribute()
     {
@@ -101,10 +116,17 @@ class Product extends Model
             'gallery' => $galleryUrls,
             'wood' => $this->wood?->name ?? 'Solid Teak Wood',
             'finish' => $this->finish?->name ?? 'Natural Oil Finish',
-            'w' => 80,
-            'd' => 80,
-            'h' => 75,
-            'footprint' => ['w' => 80, 'd' => 80],
+            'w' => (float)($this->breadth_cm ?: 80),
+            'd' => (float)($this->length_cm ?: 80),
+            'h' => (float)($this->height_cm ?: 75),
+            'dimension' => $this->dimension_formatted,
+            'length_cm' => $this->length_cm,
+            'breadth_cm' => $this->breadth_cm,
+            'height_cm' => $this->height_cm,
+            'length_in' => $this->length_in,
+            'breadth_in' => $this->breadth_in,
+            'height_in' => $this->height_in,
+            'footprint' => ['w' => (float)($this->breadth_cm ?: 80), 'd' => (float)($this->length_cm ?: 80)],
             'color' => 'hsl(36, 30%, 90%)',
             'planColor' => 'hsl(36, 30%, 90%)',
             'material' => $this->material ?? ($this->wood?->name ?? 'Solid Hardwood'),

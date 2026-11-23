@@ -23,16 +23,13 @@
         </label>
     @endif
 
-    <!-- Native file input (hidden, synced automatically with cropped file) -->
+    <!-- Native file input (hidden, synced automatically with selected/cropped file) -->
     <input type="file" 
            name="{{ $inputName }}" 
            id="{{ $inputId }}" 
            class="d-none dropzone-file-input" 
            accept="image/*"
            data-required="{{ $isRequired && empty($currentImage) ? '1' : '0' }}">
-
-    <!-- Hidden base64 fallback input -->
-    <input type="hidden" name="{{ $inputName }}_base64" class="dropzone-base64-input">
 
     <!-- Dropzone Area (shown when no image is selected / or replaces preview) -->
     <div class="dropzone-container {{ !empty($currentImage) ? 'd-none' : '' }}" 

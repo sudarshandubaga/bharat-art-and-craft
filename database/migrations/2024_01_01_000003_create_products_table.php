@@ -20,6 +20,13 @@ return new class extends Migration
             $table->integer('quantity')->default(1);
             $table->enum('featured_product', ['Y', 'N'])->default('N');
             $table->string('cbm')->nullable();
+            $table->decimal('length_cm', 10, 2)->nullable();
+            $table->decimal('breadth_cm', 10, 2)->nullable();
+            $table->decimal('height_cm', 10, 2)->nullable();
+            $table->decimal('length_in', 10, 2)->nullable();
+            $table->decimal('breadth_in', 10, 2)->nullable();
+            $table->decimal('height_in', 10, 2)->nullable();
+            $table->string('dimension')->nullable();
             $table->text('code')->nullable();
             $table->string('meta_title')->nullable();
             $table->string('meta_keywords')->nullable();

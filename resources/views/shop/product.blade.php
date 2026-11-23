@@ -1344,6 +1344,18 @@
               </div>
               <div class="text-muted mt-1" style="font-size: 0.75rem;">Direct workshop dispatch</div>
             </div>
+
+            @if(!empty($product->dimension_formatted) && $product->dimension_formatted !== 'Custom Dimension on Request')
+            <div class="tft-spec-tile" style="grid-column: 1 / -1;">
+              <div class="tft-spec-tile__label">
+                <i class="bi bi-rulers text-primary"></i> Dimensions (L &times; B &times; H)
+              </div>
+              <div class="tft-spec-tile__value fw-bold">
+                {{ $product->dimension_formatted }}
+              </div>
+              <div class="text-muted mt-1" style="font-size: 0.75rem;">Length &times; Breadth &times; Height (Metric &amp; Imperial)</div>
+            </div>
+            @endif
           </div>
 
           <!-- PRIMARY ACTION BOX (Add to Quote Cart - Qty Stepper Removed) -->
