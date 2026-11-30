@@ -53,7 +53,7 @@
                     <span class="tft-hero-split__tagline">{{ $primarySlide?->excerpt ?: 'AUTHENTIC HANDICRAFTS • BESPOKE SOLID WOOD' }}</span>
                     <h1 class="tft-hero-split__title">
                         @if($primarySlide && $primarySlide->title)
-                            {!! nl2br(e($primarySlide->title)) !!}
+                            {!! nl2br($primarySlide->title) !!}
                         @else
                             Naturally crafted. <br>Uniquely <span class="tft-hero-split__title-script">yours.</span>
                         @endif
