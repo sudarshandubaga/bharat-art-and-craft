@@ -13214,17 +13214,18 @@ const TFT_Shop = window.TFT_Shop = {
         }
 
         filtered.forEach((prod) => {
+            const prodUrl = prod.url || `${window.location.origin}/product/${prod.slug || prod.id}`;
             const cardMarkup = `
         <article class="tft-shop-card" data-id="${prod.id}">
           <div class="tft-shop-card__image-wrap">
-            <a href="/product/${prod.id}?id=${prod.id}" class="tft-shop-card__img-link">
+            <a href="${prodUrl}" class="tft-shop-card__img-link">
               <img class="tft-shop-card__img" src="${prod.image}" alt="${prod.title}" width="300" height="300" loading="lazy">
             </a>
           </div>
           <div class="tft-shop-card__body">
             <span class="tft-shop-card__category">${prod.category}</span>
             <h3 class="tft-shop-card__title">
-              <a href="/product/${prod.id}?id=${prod.id}" class="tft-shop-card__title-link">${prod.title}</a>
+              <a href="${prodUrl}" class="tft-shop-card__title-link">${prod.title}</a>
             </h3>
             <p class="tft-shop-card__desc">${prod.desc || prod.description || ""}</p>
             <div class="tft-shop-card__footer">
